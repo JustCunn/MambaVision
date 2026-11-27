@@ -131,6 +131,13 @@ If you’d rather run on a single GPU—for quick tests or debugging—use:
 env CUDA_VISIBLE_DEVICES=0 python tools/train.py ${CONFIG}
 ```
 
+The Tiny ADE20K config includes an optional Stage 2-to-Stage 3 feature bridge.
+It is disabled by default; enable it with
+`--cfg-options model.backbone.bridge_enabled=True`. Set
+`model.backbone.bridge_gate` to `none`, `scalar`, `channel`, or `spatial`
+(default: `channel`). Use the same config and training settings with the bridge
+disabled for the baseline comparison.
+
 
 ## Evaluation
 

@@ -753,6 +753,42 @@ class MambaVision(nn.Module):
                          strict=strict)
 
 
+class GatedBridge(nn.Module):
+    """Project Stage 2 features into a gated correction for Stage 3."""
+
+    def __init__(self, in_ch=160, out_ch=320, gate="channel"):
+        super().__init__()
+        if gate not in ("none", "scalar", "channel", "spatial"):
+            raise ValueError(f"Unsupported bridge gate type: {gate}")
+
+        self.gate_type = gate
+        self.down = nn.Sequential(
+            nn.Conv2d(in_ch, in_ch, 3, stride=2, padding=1, bias=False),
+            nn.GroupNorm(8, in_ch),
+            nn.GELU(),
+        )
+        self.proj = nn.Conv2d(in_ch, out_ch, 1)
+        nn.init.zeros_(self.proj.weight)
+        nn.init.zeros_(self.proj.bias)
+
+        if gate == "scalar":
+            self.g = nn.Parameter(torch.zeros(1))
+        elif gate == "channel":
+            self.g = nn.Parameter(torch.zeros(1, out_ch, 1, 1))
+        elif gate == "spatial":
+            self.g = nn.Conv2d(out_ch, 1, 1)
+            nn.init.zeros_(self.g.weight)
+            nn.init.zeros_(self.g.bias)
+
+    def forward(self, early):
+        features = self.proj(self.down(early))
+        if self.gate_type == "none":
+            return features
+        if self.gate_type == "spatial":
+            return torch.sigmoid(self.g(features)) * features
+        return torch.sigmoid(self.g) * features
+
+
 @MODELS_MMSEG.register_module()
 @MODELS_MMDET.register_module()
 class MM_mamba_vision(MambaVision):
@@ -768,6 +804,8 @@ class MM_mamba_vision(MambaVision):
                  norm_layer="ln2d",
                  layer_scale=None,
                  freeze_stages=(),
+                 bridge_enabled=False,
+                 bridge_gate="channel",
                  **kwargs):
         MambaVision.__init__(
             self,
@@ -778,6 +816,15 @@ class MM_mamba_vision(MambaVision):
             mlp_ratio=mlp_ratio,
             num_heads=num_heads,
             layer_scale=layer_scale
+        )
+        self.bridge_enabled = bridge_enabled
+        self.bridge = (
+            GatedBridge(
+                in_ch=int(dim * 2),
+                out_ch=int(dim * 4),
+                gate=bridge_gate,
+            )
+            if bridge_enabled else None
         )
         self.freeze_stages = tuple(freeze_stages)
         self.dims = [int(dim * 2 ** i) for i in range(0,4)]
@@ -855,8 +902,18 @@ class MM_mamba_vision(MambaVision):
     def forward(self, x):
         x = self.patch_embed(x)
         outs = []
+        stage2_features = None
         for i, level in enumerate(self.levels):
+            if self.bridge is not None and i == 2:
+                if stage2_features is None:
+                    raise RuntimeError(
+                        "Gated bridge requires Stage 2 features before Stage 3."
+                    )
+                x = x + self.bridge(stage2_features)
+
             x, o = level(x) 
+            if self.bridge is not None and i == 1:
+                stage2_features = o
             if i in self.out_indices:
                 norm_layer = getattr(self, f'outnorm{i}')
                 out = norm_layer(o)

@@ -136,7 +136,9 @@ It is disabled by default; enable it with
 `--cfg-options model.backbone.bridge_enabled=True`. Set
 `model.backbone.bridge_gate` to `none`, `scalar`, `channel`, or `spatial`
 (default: `channel`). Use the same config and training settings with the bridge
-disabled for the baseline comparison.
+disabled for the baseline comparison. Bridge parameters use a 5x learning-rate
+multiplier by default; override it per run with
+`--cfg-options optim_wrapper.paramwise_cfg.custom_keys.bridge.lr_mult=10.0`.
 
 
 ## Evaluation

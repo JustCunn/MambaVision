@@ -795,16 +795,7 @@ class GatedBridge(nn.Module):
 
 
 @MODELS_MMSEG.register_module()
-@MODELS_MMDET.register_module()i])
-            layer_name = f'outnorm{i}'
-            self.add_module(layer_name, layer)
-
-        del self.norm
-        del self.head
-        self.init_weights(pretrained)
-        self._freeze_stages()
-
-    def _freeze_stages(self):
+@MODELS_MMDET.register_module()
 class MM_mamba_vision(MambaVision):
     def __init__(self, 
                  dim,
@@ -831,7 +822,16 @@ class MM_mamba_vision(MambaVision):
             num_heads=num_heads,
             layer_scale=layer_scale
         )
-        self.bridge_enabled = bridge_enabled
+        self.bridge_enabled = b
+class MM_mamba_vision(MambaVision):
+    def __init__(self, 
+                 dim,
+                 in_dim,
+                 depths,
+                 window_size,
+                 mlp_ratio,
+                 num_heads,
+                 out_indices=ridge_enabled
         self.bridge = (
             GatedBridge(
                 in_ch=int(dim * 2),
@@ -925,7 +925,16 @@ class MM_mamba_vision(MambaVision):
                 stage2_features = o
 
             if self.bridge is not None and i == 2:
-                if stage2_features is None:
+                if stage2_featu
+class MM_mamba_vision(MambaVision):
+    def __init__(self, 
+                 dim,
+                 in_dim,
+                 depths,
+                 window_size,
+                 mlp_ratio,
+                 num_heads,
+                 out_indices=res is None:
                     raise RuntimeError("Gated bridge requires Stage 2 features (i == 1) first.")
                 bridged = self.bridge(stage2_features)
                 if bridged.shape[-2:] != x.shape[-2:]:

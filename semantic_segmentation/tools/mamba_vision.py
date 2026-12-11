@@ -823,16 +823,16 @@ class MM_mamba_vision(MambaVision):
             layer_scale=layer_scale
         )
         self.bridge_enabled = bridge_enabled
+        self.dims = [int(dim * 2 ** i) for i in range(0, 4)]
         self.bridge = (
             GatedBridge(
-                in_ch=int(dim * 2),
-                out_ch=int(dim * 4),
+                in_ch=self.dims[1],   # 160 when dim=80
+                out_ch=self.dims[3],  # 640 when dim=80 (matches post-level[2] 16x16)
                 gate=bridge_gate,
             )
             if bridge_enabled else None
         )
         self.freeze_stages = tuple(freeze_stages)
-        self.dims = [int(dim * 2 ** i) for i in range(0,4)]
         self.channel_first = True
         _NORMLAYERS = dict(
             ln=nn.LayerNorm,

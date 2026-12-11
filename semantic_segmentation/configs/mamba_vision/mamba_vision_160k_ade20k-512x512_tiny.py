@@ -34,8 +34,8 @@ optim_wrapper = dict(
         type='AdamW', lr=0.00005, betas=(0.9, 0.999), weight_decay=0.01),
     paramwise_cfg=dict(
         custom_keys={
-            'norm': dict(decay_mult=0.),
             'bridge': dict(lr_mult=5.0),
+            'norm': dict(decay_mult=0.),
         }))
 
 param_scheduler = [

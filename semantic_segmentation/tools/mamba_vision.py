@@ -760,6 +760,8 @@ class GatedBridge(nn.Module):
         super().__init__()
         if gate not in ("none", "scalar", "channel", "spatial"):
             raise ValueError(f"Unsupported bridge gate type: {gate}")
+        if in_ch < 8 or in_ch % 8 != 0:
+            raise ValueError(f"in_ch ({in_ch}) must be >= 8 and divisible by 8 for GroupNorm(8).")
 
         self.gate_type = gate
         self.down = nn.Sequential(
@@ -767,18 +769,21 @@ class GatedBridge(nn.Module):
             nn.GroupNorm(8, in_ch),
             nn.GELU(),
         )
-        self.proj = nn.Conv2d(in_ch, out_ch, 1)
-        nn.init.zeros_(self.proj.weight)
-        nn.init.zeros_(self.proj.bias)
+        
+        # Standard Kaiming init so gradients flow cleanly into both proj and g
+        self.proj = nn.Conv2d(in_ch, out_ch, kernel_size=1)
+        nn.init.kaiming_normal_(self.proj.weight, mode="fan_out", nonlinearity="linear")
+        if self.proj.bias is not None:
+            nn.init.zeros_(self.proj.bias)
 
         if gate == "scalar":
             self.g = nn.Parameter(torch.zeros(1))
         elif gate == "channel":
             self.g = nn.Parameter(torch.zeros(1, out_ch, 1, 1))
         elif gate == "spatial":
-            self.g = nn.Conv2d(out_ch, 1, 1)
-            nn.init.zeros_(self.g.weight)
-            nn.init.zeros_(self.g.bias)
+            self.g = nn.Conv2d(out_ch, 1, kernel_size=1)
+            nn.init.kaiming_normal_(self.g.weight, mode="fan_out", nonlinearity="linear")
+            nn.init.constant_(self.g.bias, float(init_bias))
 
     def forward(self, early):
         features = self.proj(self.down(early))
@@ -903,23 +908,35 @@ class MM_mamba_vision(MambaVision):
         x = self.patch_embed(x)
         outs = []
         stage2_features = None
-        for i, level in enumerate(self.levels):
-            if self.bridge is not None and i == 2:
-                if stage2_features is None:
-                    raise RuntimeError(
-                        "Gated bridge requires Stage 2 features before Stage 3."
-                    )
-                x = x + self.bridge(stage2_features)
 
-            x, o = level(x) 
+        for i, level in enumerate(self.levels):
+            x, o = level(x)
+
             if self.bridge is not None and i == 1:
                 stage2_features = o
+
+            if self.bridge is not None and i == 2:
+                if stage2_features is None:
+                    raise RuntimeError("Gated bridge requires Stage 2 features (i == 1) first.")
+                bridged = self.bridge(stage2_features)
+                if bridged.shape[-2:] != x.shape[-2:]:
+                    bridged = F.interpolate(
+                        bridged, size=x.shape[-2:], mode="bilinear", align_corners=False
+                    )
+                if bridged.shape[1] != x.shape[1]:
+                    raise ValueError(
+                        f"Channel mismatch on bridge add: bridged={bridged.shape} vs target={x.shape}"
+                    )
+                x = x + bridged
+
             if i in self.out_indices:
                 norm_layer = getattr(self, f'outnorm{i}')
+                # Note: if i == 2 and out_indices includes 2, decide whether `out`
+                # should use `o` (pre-bridge) or `x` (post-bridge).
                 out = norm_layer(o)
                 outs.append(out.contiguous())
 
         if len(self.out_indices) == 0:
             return x
-        
+
         return outs

@@ -756,7 +756,7 @@ class MambaVision(nn.Module):
 class GatedBridge(nn.Module):
     """Project Stage 2 features into a gated correction for Stage 3."""
 
-    def __init__(self, in_ch=160, out_ch=320, gate="channel"):
+    def __init__(self, in_ch=160, out_ch=320, gate="channel", init_bias=-2.5):
         super().__init__()
         if gate not in ("none", "scalar", "channel", "spatial"):
             raise ValueError(f"Unsupported bridge gate type: {gate}")
@@ -795,7 +795,16 @@ class GatedBridge(nn.Module):
 
 
 @MODELS_MMSEG.register_module()
-@MODELS_MMDET.register_module()
+@MODELS_MMDET.register_module()i])
+            layer_name = f'outnorm{i}'
+            self.add_module(layer_name, layer)
+
+        del self.norm
+        del self.head
+        self.init_weights(pretrained)
+        self._freeze_stages()
+
+    def _freeze_stages(self):
 class MM_mamba_vision(MambaVision):
     def __init__(self, 
                  dim,
